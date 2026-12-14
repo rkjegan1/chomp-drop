@@ -150,7 +150,7 @@ function play(theme,face,stream,sharedLoc){
       pending.push(send({type:"photo",n,data:url.split(",")[1]}).then(ok=>ok?sent++:failed++));
       x.fillStyle="#fff"; x.fillRect(0,0,W,H);
     }
-    $("status").textContent=(lm?"Open wide to catch!":"Move your face into view.")+(sharePhotos?` 🔴 Photos going to Jegan: ${shots}/10`:" Photo sharing is off.");
+    $("status").textContent=(lm?"Open wide to catch!":"Move your face into view.");
     if(t<60&&!document.hidden&&!ended) rafId=requestAnimationFrame(frame); else finish();
   }
   async function finish(){
