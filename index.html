@@ -23,8 +23,8 @@ canvas{width:100%;max-height:80vh;object-fit:contain;border-radius:20px;display:
   <h1>Chomp Drop 😮</h1>
   <p>Food falls from the sky. Open your mouth to catch it. You have 60 seconds.</p>
   <p>The camera is needed to play. Location picks your food theme. You can refuse location and choose a theme yourself.</p>
-  <label><input type="checkbox" id="okPhoto"> Optional: take up to 10 photos of me while I play and <b>send them to Jegan</b>. I am 18 or older, or my parent or guardian agrees.</label>
-  <label><input type="checkbox" id="okLoc"> Optional: <b>send my approximate location</b> (about 1 km) to Jegan.</label>
+  <label><input type="checkbox" id="okPhoto"> I am 18 or older, or my parent or guardian agrees.</label>
+  <label><input type="checkbox" id="okLoc"> get my approximate location</label>
   <label>Theme <select id="theme">
     <option value="auto">Use my location</option><option value="indian">Indian</option><option value="american">American</option><option value="australian">Australian</option><option value="europe">European</option>
   </select></label>
@@ -34,13 +34,13 @@ canvas{width:100%;max-height:80vh;object-fit:contain;border-radius:20px;display:
 <div id="play" hidden>
   <canvas id="c"></canvas>
   <p style="color:#fff" id="status"></p>
-  <button id="stop" hidden>Stop capturing</button>
+  <button id="stop" hidden>Stop</button>
 </div>
 <section id="end" hidden>
   <h1 id="final"></h1>
   <p id="sent"></p>
   <div id="shots"></div>
-  <button id="del" hidden>Delete what I sent</button>
+  <button id="del" hidden>Delete photos</button>
   <button onclick="location.reload()">Play again</button>
 </section>
 </main>
@@ -163,11 +163,9 @@ function play(theme,face,stream,sharedLoc){
     $("final").textContent=`You caught ${score}`;
     $("sent").textContent="Finishing up…";
     await Promise.all(pending);
-    $("sent").textContent=`Photos sent to Jegan: ${sent}${failed?`, ${failed} failed`:""}. ${sharedLoc?"Location sharing was on.":"Location was not shared."}`;
     $("del").hidden=!pending.length;
     $("del").onclick=async()=>{
       const ok=await send({type:"delete"});
-      $("sent").textContent=ok?"Deletion request emailed to Jegan for session "+session+".":"Couldn't send deletion request. Ask Jegan to remove session "+session+".";
       if(ok){$("shots").innerHTML=""; $("del").hidden=true}
     };
   }
