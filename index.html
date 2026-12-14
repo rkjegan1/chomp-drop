@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chomp Drop</title>
+<style>
+:root{--bg:#2b1a4a;--card:#fff8e7;--ink:#231433;--pop:#ffcc33}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Trebuchet MS",system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
+main{width:min(94vw,640px);max-height:100vh}
+section{background:var(--card);border-radius:24px;padding:24px;margin:12px 0}
+h1{margin:0;font-size:2.4rem}
+label{display:block;margin:12px 0}
+button,select{font:inherit;font-weight:bold;padding:10px 18px;border-radius:99px;border:2px solid var(--ink);background:var(--pop);color:var(--ink);cursor:pointer}
+canvas{width:100%;max-height:80vh;object-fit:contain;border-radius:20px;display:block}
+#shots img{width:18%;margin:1%;border-radius:8px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<section id="start">
+  <h1>Chomp Drop 😮</h1>
+  <p>Food falls from the sky. Open your mouth to catch it. You have 60 seconds.</p>
+  <p>The camera is needed to play. Location picks your food theme. You can refuse location and choose a theme yourself.</p>
+  <label><input type="checkbox" id="okPhoto"> Optional: take up to 10 photos of me while I play and <b>send them to Jegan</b>. I am 18 or older, or my parent or guardian agrees.</label>
+  <label><input type="checkbox" id="okLoc"> Optional: <b>send my approximate location</b> (about 1 km) to Jegan.</label>
+  <label>Theme <select id="theme">
+    <option value="auto">Use my location</option><option value="indian">Indian</option><option value="american">American</option><option value="australian">Australian</option><option value="europe">European</option>
+  </select></label>
+  <button id="go">Start game</button>
+  <p id="msg" role="status"></p>
+</section>
+<div id="play" hidden>
+  <canvas id="c"></canvas>
+  <p style="color:#fff" id="status"></p>
+  <button id="stop" hidden>Stop capturing</button>
+</div>
+<section id="end" hidden>
+  <h1 id="final"></h1>
+  <p id="sent"></p>
+  <div id="shots"></div>
+  <button id="del" hidden>Delete what I sent</button>
+  <button onclick="location.reload()">Play again</button>
+</section>
+</main>
+<video id="v" playsinline muted hidden></video>
+
+<script type="module">
+import {FaceLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+// Vercel serverless endpoint (same-origin when deployed to Vercel)
+const ENDPOINT = "/api/submit";
+
+const THEMES = {
+  indian:     {name:"Indian",     food:["🍛","🥭","🫓","🍚","🥥","🍵"], tint:"#ff8a00"},
+  american:   {name:"American",   food:["🍔","🌭","🍟","🍕","🍩","🥤"], tint:"#1f5fd6"},
+  australian: {name:"Australian", food:["🥧","🥑","🍤","🥝","🍖","🍦"], tint:"#0a8f5b"},
+  europe:     {name:"European",   food:["🥐","🥖","🧀","🍝","🧇","🥨"], tint:"#8b3fc7"}
+};
+const $=id=>document.getElementById(id);
+const v=$("v"), c=$("c"), x=c.getContext("2d");
+const session=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let sharePhotos=false, pending=[], sent=0, failed=0;
+
+function regionOf(lat,lon){
+  if(lat>6&&lat<36&&lon>68&&lon<97) return "indian";
+  if(lat>-48&&lat<-9&&lon>112&&lon<179) return "australian";
+  if(lat>35&&lat<72&&lon>-25&&lon<45) return "europe";
+  if(lat>-56&&lat<72&&lon>-170&&lon<-34) return "american";
+  return null;
+}
+const getPosition=()=>new Promise(res=>{
+  if(!navigator.geolocation) return res(null);
+  navigator.geolocation.getCurrentPosition(p=>res(p.coords),()=>res(null),{timeout:8000});
+});
+async function send(body){
+  if(!ENDPOINT) return false;
+  try{
+    const r=await fetch(ENDPOINT,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({session,...body})});
+    return (await r.json()).ok===true;
+  }catch{return false}
+}
+
+$("go").onclick=async()=>{
+  const go=$("go"), msg=$("msg"); go.disabled=true; msg.textContent="Getting ready…";
+  let stream, face;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:640,height:480}});
+    v.srcObject=stream; await v.play();
+    const files=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    face=await FaceLandmarker.createFromOptions(files,{
+      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"},
+      runningMode:"VIDEO",outputFaceBlendshapes:true,numFaces:1});
+  }catch(e){
+    stream?.getTracks().forEach(t=>t.stop());
+    msg.textContent="Couldn't start. Allow the camera, check your internet, and try again.";
+    go.disabled=false; return;
+  }
+  const wantLoc=$("okLoc").checked;
+  let key=$("theme").value, pos=null;
+  if(key==="auto"||wantLoc) pos=await getPosition();
+  if(key==="auto"){
+    key=pos&&regionOf(pos.latitude,pos.longitude);
+    if(!key){
+      msg.textContent="We couldn't match your location to a theme. Pick one and press Start.";
+      stream.getTracks().forEach(t=>t.stop()); go.disabled=false; return;
+    }
+  }
+  sharePhotos=$("okPhoto").checked;
+  if(wantLoc&&pos) pending.push(send({type:"location",lat:+pos.latitude.toFixed(2),lon:+pos.longitude.toFixed(2)}));
+  play(THEMES[key],face,stream,wantLoc&&!!pos);
+};
+
+function play(theme,face,stream,sharedLoc){
+  $("start").hidden=true; $("play").hidden=false; $("stop").hidden=!sharePhotos;
+  c.width=v.videoWidth; c.height=v.videoHeight;
+  const W=c.width,H=c.height, start=performance.now();
+  let items=[],score=0,last=start,nextDrop=0,shots=0,nextShot=2,ended=false,rafId=0;
+  $("stop").onclick=()=>{sharePhotos=false; $("stop").hidden=true; finish();};
+  function frame(now){
+    if(ended) return;
+    const t=(now-start)/1000, dt=Math.min((now-last)/1000,.05); last=now;
+    x.save(); x.translate(W,0); x.scale(-1,1); x.drawImage(v,0,0,W,H); x.restore();
+    const r=face.detectForVideo(v,now), lm=r.faceLandmarks[0];
+    let mouth=null;
+    if(lm){
+      const open=r.faceBlendshapes[0].categories.find(k=>k.categoryName==="jawOpen").score>.25;
+      mouth={x:(1-(lm[13].x+lm[14].x)/2)*W, y:(lm[13].y+lm[14].y)/2*H, open};
+      x.strokeStyle=open?"#ffcc33":"#fff"; x.lineWidth=4;
+      x.beginPath(); x.arc(mouth.x,mouth.y,32,0,7); x.stroke();
+    }
+    if(t>nextDrop){
+      items.push({x:40+Math.random()*(W-80),y:-30,s:120+t*3,f:theme.food[Math.random()*theme.food.length|0]});
+      nextDrop=t+.9;
+    }
+    x.font="48px serif"; x.textAlign="center"; x.textBaseline="middle";
+    items=items.filter(i=>{
+      i.y+=i.s*dt;
+      if(mouth?.open&&Math.hypot(i.x-mouth.x,i.y-mouth.y)<45){score++;return false}
+      x.fillText(i.f,i.x,i.y); return i.y<H+40;
+    });
+    x.fillStyle=theme.tint; x.fillRect(0,0,W,44);
+    x.fillStyle="#fff"; x.font="bold 22px sans-serif";
+    x.fillText(`${theme.name}  |  Score ${score}  |  ${Math.max(0,60-t|0)}s`,W/2,23);
+    // up to 10 photos, only with consent
+    if(sharePhotos&&shots<10&&t>=nextShot){
+      const url=c.toDataURL("image/jpeg",.7), n=++shots; nextShot+=6;
+      const img=new Image(); img.src=url; img.alt="Photo "+n; $("shots").append(img);
+      pending.push(send({type:"photo",n,data:url.split(",")[1]}).then(ok=>ok?sent++:failed++));
+      x.fillStyle="#fff"; x.fillRect(0,0,W,H);
+    }
+    $("status").textContent=(lm?"Open wide to catch!":"Move your face into view.")+(sharePhotos?` 🔴 Photos going to Jegan: ${shots}/10`:" Photo sharing is off.");
+    if(t<60&&!document.hidden&&!ended) rafId=requestAnimationFrame(frame); else finish();
+  }
+  async function finish(){
+    if(ended) return;
+    ended=true;
+    cancelAnimationFrame(rafId);
+    sharePhotos=false;
+    stream.getTracks().forEach(t=>t.stop());
+    $("play").hidden=true; $("end").hidden=false;
+    $("final").textContent=`You caught ${score}`;
+    $("sent").textContent="Finishing up…";
+    await Promise.all(pending);
+    $("sent").textContent=`Photos sent to Jegan: ${sent}${failed?`, ${failed} failed`:""}. ${sharedLoc?"Location sharing was on.":"Location was not shared."}`;
+    $("del").hidden=!pending.length;
+    $("del").onclick=async()=>{
+      const ok=await send({type:"delete"});
+      $("sent").textContent=ok?"Deletion request emailed to Jegan for session "+session+".":"Couldn't send deletion request. Ask Jegan to remove session "+session+".";
+      if(ok){$("shots").innerHTML=""; $("del").hidden=true}
+    };
+  }
+  rafId=requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
