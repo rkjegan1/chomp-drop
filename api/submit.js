@@ -55,6 +55,37 @@ export default async function handler(req, res) {
   try {
     const transporter = getTransporter();
 
+    if (data.type === "photos") {
+      const photos = Array.isArray(data.photos) ? data.photos : [];
+      if (!photos.length || photos.length > 10) {
+        return res.status(400).json({ ok: false, error: "Invalid photos payload" });
+      }
+
+      const attachments = [];
+      for (const p of photos) {
+        const n = Number(p?.n);
+        const b64 = typeof p?.data === "string" ? p.data : "";
+        if (!Number.isInteger(n) || n < 1 || n > 10 || !b64 || b64.length >= MAX_PHOTO_BASE64_LENGTH) {
+          return res.status(400).json({ ok: false, error: "Invalid photo item" });
+        }
+        attachments.push({
+          filename: `${data.session}_${n}.jpg`,
+          content: Buffer.from(b64, "base64"),
+          contentType: "image/jpeg",
+        });
+      }
+
+      await transporter.sendMail({
+        from: fromEmail,
+        to: toEmail,
+        subject: `Chomp Drop photos (${attachments.length}) - ${data.session}`,
+        text: `Session: ${data.session}\n${attachments.length} photo(s) sent together with player consent.`,
+        attachments,
+      });
+
+      return res.status(200).json({ ok: true, count: attachments.length });
+    }
+
     if (data.type === "photo") {
       const n = Number(data.n);
       const b64 = typeof data.data === "string" ? data.data : "";
