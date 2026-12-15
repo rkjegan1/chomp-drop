@@ -676,7 +676,7 @@ function play(theme,face,stream,sharedLoc,playerName){
       $("finalShot").src="data:image/jpeg;base64,"+lastPhoto.data;
       $("finalShot").hidden=false;
       if(capturedPhotos.length>1){
-        $("allShotsSummary").textContent=`View all ${capturedPhotos.length} photos sent`;
+        $("allShotsSummary").textContent=`View all ${capturedPhotos.length} photos taken`;
         $("allShotsWrap").hidden=false;
       }
     }
