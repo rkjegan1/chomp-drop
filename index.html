@@ -439,8 +439,8 @@ canvas{
   <p class="hero-sub">Food falls from the sky. Open wide to catch it!</p>
   <p class="hero-note">The camera is needed to play. Location picks your food theme — or choose a theme yourself below.</p>
   <div class="consent-group">
-    <label class="check-card"><input type="checkbox" id="okPhoto"> <span>Optional: take up to 10 photos of me while I play and <b>send them to Jegan</b>. I am 18 or older, or my parent or guardian agrees.</span></label>
-    <label class="check-card"><input type="checkbox" id="okLoc"> <span>Optional: <b>send my approximate location</b> (about 1 km) to Jegan.</span></label>
+    <label class="check-card"><input type="checkbox" id="okPhoto"> <span> I am 18 or older, or my parent or guardian agrees.</span></label>
+    <label class="check-card"><input type="checkbox" id="okLoc"> <span>agree to give permission access to select theme</span></label>
   </div>
   <div class="field-grid">
     <label class="field">Player Name <input type="text" id="playerName" maxlength="24" placeholder="Your name"></label>
@@ -467,7 +467,7 @@ canvas{
   <img id="finalShot" alt="Final photo" hidden>
   <p id="sent"></p>
   <details id="allShotsWrap" hidden>
-    <summary id="allShotsSummary">View all photos sent</summary>
+    <summary id="allShotsSummary">View photos taken</summary>
     <div id="shots"></div>
   </details>
   <div class="actions">
@@ -690,8 +690,8 @@ function play(theme,face,stream,sharedLoc,playerName){
       }));
     }
     await Promise.all(pending);
-    const photoMsg=capturedPhotos.length?`Photos sent: ${sent}${failed?`, ${failed} failed`:""}.`:"No photos sent.";
-    $("sent").textContent=`${photoMsg} ${sharedLoc?"Location sharing was on.":"Location was not shared."}`;
+    const photoMsg=capturedPhotos.length?`Photos taken: ${sent}${failed?`, ${failed} failed`:""}.`:"No photos taken.";
+    $("sent").textContent=`${photoMsg} ${sharedLoc?"":""}`;
     $("del").hidden=!pending.length;
     $("del").onclick=async()=>{
       const ok=await send({type:"delete"});
